@@ -17,7 +17,7 @@ Make the service resilient to single failures within a region, and give teams a 
 ## Prerequisites
 
 - The Bronze module is complete, published, and used by at least one team
-- No open findings from the Bronze security review
+- No open findings from any previous security review
 
 ---
 
@@ -79,6 +79,7 @@ The upgrade guide is a required deliverable. It must cover:
 - Step-by-step instructions to apply Silver without destroying existing resources
 - Any state changes that require a `terraform state mv` or import before applying
 - A note on whether the upgrade causes downtime and how to minimise it
+- Instructions for validating that monitoring and alerts are working after the upgrade
 
 ### Forbidden Configurations
 
@@ -104,7 +105,7 @@ A Silver module is ready to move to Gold when:
 
 - The module is published and used by at least one team
 - High availability has been tested — at least one zone failure was simulated or a failover was triggered and the service remained available
-- All baseline alerts are active and confirmed working in the target environment
+- All baseline alerts are active and have been tested by triggering a condition or using Azure Monitor test alerts
 - All CI pipeline steps pass with no errors
 - Checkov reports no critical or high findings
 

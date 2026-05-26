@@ -41,7 +41,11 @@ A Platinum module ships with:
 
 ## Delivery Standards
 
-All CI pipeline steps must pass with no errors, Checkov must report no critical or high findings, and all Gold delivery standards must still be met.
+A Platinum module is considered done when all of the following are true:
+
+- All CI pipeline steps pass with no errors (see Module Development Guide)
+- Checkov reports no critical or high findings
+- All Gold delivery standards are still met
 
 ### Multi-Region
 
@@ -117,7 +121,7 @@ A Platinum module is considered complete when:
 
 - The module is published and used by at least one team
 - A regional failover has been tested end to end — traffic must route to the secondary region and the service must remain available
-- Cross-region dashboards are live and cover both regions
+- Cross-region dashboards are live and cover both regions — the module outputs have been validated and the workbook has been deployed following the organisation's shared monitoring standard
 - All distributed alert rules are active in both regions
 - All CI pipeline steps pass with no errors
 - Checkov reports no critical or high findings
