@@ -1,25 +1,32 @@
-# Bronze Tier — User Guide
+# Bronze Tier — Delivery Standards
 
 ## What Is Bronze
 
-Bronze is the first version of a module. It gives you the minimum you need to deploy a service safely.
-
-The focus is security. The module meets all requirements from the security team's assessment. Unsafe configurations are blocked inside the module — you do not need to configure them yourself.
-
-> **Before you start:** Make sure your team has the custom Azure role for this service. If not, contact the platform team.
+Bronze is the first version of a module. It covers the security baseline defined by the security team's assessment. No other features are expected at this stage.
 
 ---
 
-## What You Get
+## Goal
 
-| Feature | Available at Bronze |
-|---|---|
-| Secure deployment with safe defaults | Yes |
-| Required settings enforced | Yes |
-| High availability | No — available at Silver |
-| Monitoring and alerts | No — available at Silver |
-| Backup | No — available at Gold |
-| Multi-region | No — available at Platinum |
+Get a working, secure module out as quickly as possible. The module must pass the security baseline before it is published.
+
+---
+
+## Prerequisites
+
+The security team's service assessment must be complete before any Terraform work begins.
+
+> See: *Service Assessment Request Process (TICKET-01)*
+
+---
+
+## Deliverables
+
+A Bronze module ships with:
+
+- A Terraform module that meets all security requirements from the assessment
+- A user guide (first version)
+- Terraform usage examples
 
 **Monitoring:** None at this stage.
 
@@ -27,71 +34,61 @@ The focus is security. The module meets all requirements from the security team'
 
 ---
 
-## How to Deploy
+## Delivery Standards
 
-1. Copy the usage example below into your Terraform configuration.
-2. Fill in the required variables for your environment.
-3. Run `terraform plan` to review what will be created.
-4. Run `terraform apply` to deploy.
+A Bronze module is considered done when all of the following are true:
 
-> **Note:** Do not try to override the security settings inside the module. Those are enforced by the platform team and are not optional.
+- All CI pipeline steps pass with no errors (see Module Development Guide)
+- Checkov reports no critical or high findings
 
----
+### Security Controls
 
-## Required Variables
+- All controls from the security team's service assessment are implemented
+- The custom Azure role is documented and linked in the module README
+- Public network access is disabled by default
+- Encryption is enabled using platform-managed keys as a minimum
+- No secrets or credentials are accepted as plain-text inputs — Key Vault references or managed identities must be used instead
 
-| Variable | Type | Description |
+### Standard Security Interfaces
+
+Every module must expose these standard interfaces. They implement the security controls above in a consistent way across all modules.
+
+| Interface | Variable name | Purpose |
 |---|---|---|
-| `resource_group_name` | `string` | Resource group where the resource will be created |
-| `location` | `string` | Azure region |
-| `name` | `string` | Name of the resource |
-| `environment` | `string` | Environment label (e.g. `dev`, `staging`, `prod`) |
-| `tags` | `map(string)` | Tags to apply to all resources |
+| Private networking | `networking` | Controls private network access to the resource — enforced, not optional |
+| Managed identity | `managed_identity` | Enables system or user-assigned identity — avoids credential passing |
+| Encryption | `encryption` | Controls encryption configuration including customer-managed keys |
+| Resource lock | `lock` | Prevents accidental deletion or modification of the resource |
 
-Service-specific variables are listed in the module's README.
+All four must be present. The service assessment defines which are required versus optional for a given service. Detailed variable definitions are in the Module Development Guide.
 
----
+### Forbidden Configurations
 
-## Terraform Usage Examples
-
-### Minimum Required Configuration
-
-```hcl
-module "<service>_example" {
-  source = "git::https://<your-registry>/terraform-azure-<service>?ref=v1.0.0"
-
-  resource_group_name = "rg-myapp-dev"
-  location            = "westeurope"
-  name                = "<service>-myapp-dev-001"
-  environment         = "dev"
-
-  tags = {
-    team        = "myapp"
-    environment = "dev"
-    cost_center = "cc-1234"
-  }
-}
-```
-
-> Replace `<service>` and `<your-registry>` with the values provided by the platform team when the module is published.
-
-### Referencing Module Outputs
-
-```hcl
-output "resource_id" {
-  value = module.<service>_example.id
-}
-```
-
-Available outputs are listed in the module's README.
+The baseline forbidden configurations are defined in the Module Development Guide. The service assessment defines any additional ones for the specific service.
 
 ---
 
-## Ready to Upgrade?
+## Use Cases
 
-When you need high availability or monitoring, ask the platform team to upgrade the module to Silver.
+Bronze is the right tier for:
 
-You do not need to redeploy from scratch — Silver builds on top of Bronze.
+- Development and test environments
+- Proof of concept and prototypes
+- Internal tools with low business impact
+- Non-production workloads
+
+It is not suitable for production workloads that require availability guarantees, data protection, or compliance with recovery objectives.
+
+---
+
+## Ready for Silver
+
+A Bronze module is ready to move to Silver when:
+
+- The module is published and used by at least one team
+- All CI pipeline steps pass with no errors
+- Checkov reports no critical or high findings
+- No open findings from the security team's assessment
 
 ---
 
@@ -99,4 +96,5 @@ You do not need to redeploy from scratch — Silver builds on top of Bronze.
 
 - Service Assessment Request Process *(TICKET-01)*
 - Module Development Lifecycle *(TICKET-02)*
-- Silver Tier User Guide *(TICKET-04)*
+- Module Development Guide
+- Silver Tier Delivery Standards *(TICKET-04)*
