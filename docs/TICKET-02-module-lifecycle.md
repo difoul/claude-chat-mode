@@ -49,6 +49,12 @@ Each stage builds on the previous one. Teams can move from Bronze to Silver (or 
 
 **Backup:** None at this stage.
 
+**Use cases:**
+- Development and test environments
+- Proof of concept and prototypes
+- Internal tools with low business impact
+- Non-production workloads
+
 **Ready for Silver when:**
 - Module is published and used by at least one team
 - No open security issues
@@ -72,6 +78,11 @@ Each stage builds on the previous one. Teams can move from Bronze to Silver (or 
 
 **Backup:** None at this stage.
 
+**Use cases:**
+- Production workloads that need availability but do not store critical data
+- Applications where some downtime is costly but data loss is acceptable
+- Medium-criticality services that need basic observability
+
 **Ready for Gold when:**
 - High availability options are tested
 - Basic alerts are working in the target environment
@@ -93,6 +104,11 @@ Each stage builds on the previous one. Teams can move from Bronze to Silver (or 
 **Monitoring:** Backup health metrics and alerts added on top of Silver.
 
 **Backup:** Backup setup with clear retention rules and tested recovery steps.
+
+**Use cases:**
+- Business-critical applications that store data which must be recoverable
+- Production workloads subject to data retention or compliance requirements
+- Services where data loss would have a significant business or regulatory impact
 
 **Ready for Platinum when:**
 - Backup and restore have been tested
@@ -117,6 +133,12 @@ Each stage builds on the previous one. Teams can move from Bronze to Silver (or 
 **Monitoring:** Cross-region dashboards and distributed alerts added on top of Gold.
 
 **Backup:** No changes — Gold backup configuration carries over.
+
+**Use cases:**
+- Mission-critical applications that cannot tolerate regional outages
+- Services with strict RPO and RTO requirements
+- Global applications serving users across multiple regions
+- Workloads subject to high-availability compliance obligations
 
 **Done when:**
 - Failover across regions has been tested
