@@ -157,6 +157,10 @@ Migrate each legacy key like this:
    updates (tags, rotation policy) are acceptable. If the legacy key has no
    rotation policy and you don't want one added, set `rotation = { enabled = false }`.
 
+   The module ignores `expiration_date` (`lifecycle.ignore_changes`): expiry is
+   stamped on each version by the rotation policy, and unsetting it would
+   otherwise force a replacement of any key that already carries an expiry.
+
 New keys should not set `name_override`; they get the standard convention.
 
 ## Notes

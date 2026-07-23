@@ -66,4 +66,14 @@ resource "azurerm_key_vault_key" "this" {
   }
 
   tags = local.all_tags
+
+  lifecycle {
+    # Expiry is owned by the rotation policy, which stamps `expire_after` on
+    # each key version — so the live key always carries an expiration_date this
+    # config never sets. Without this, plan tries to remove it, and removing
+    # expiration_date is a FORCE-NEW on azurerm_key_vault_key: every refresh
+    # after the first rotation (and every key imported from the legacy module)
+    # would plan a destroy/recreate.
+    ignore_changes = [expiration_date]
+  }
 }
