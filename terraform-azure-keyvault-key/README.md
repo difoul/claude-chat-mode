@@ -85,6 +85,7 @@ module "postgres" {
 |---|---|---|---|
 | `application_code` | `string` | — | yes |
 | `environment` | `string` (`dev`/`sim`/`uat`/`prd`) | — | yes |
+| `name_override` | `string` (migration only) | `null` | no |
 | `object_index` | `string` (3 digits, `000`=random) | `"000"` | no |
 | `company` | `string` | — | yes |
 | `owner` | `string` | — | yes |
@@ -106,6 +107,57 @@ module "postgres" {
 | `name` | Composed key name |
 | `version` | Current key version |
 | `resource_id` | Azure resource ID (RBAC scoping) |
+
+## Migrating keys from the legacy module
+
+A Key Vault key **cannot be renamed**. Keys created by the legacy vault module
+follow `cmk-<application_code>-<environment>-<object_index>-<key_index>`, which
+does not match this module's naming convention — so a plain migration plans a
+destroy/recreate, and recreating a CMK breaks everything encrypted with it.
+
+Migrate each legacy key like this:
+
+1. Declare one module block per legacy key and pin its original name with
+   `name_override`:
+
+   ```hcl
+   module "cmk_01" {
+     source = "git::https://<host>/terraform-azure-keyvault-key.git?ref=v0.2.0"
+
+     name_override = "cmk-myapp-prd-001-01" # exact legacy name
+
+     application_code = "myapp"
+     environment      = "prd"
+     key_vault_id     = module.keyvault.id
+     company          = "contoso"
+     owner            = "platform-team"
+
+     # Match the EXISTING key's attributes — key_type and key_size also
+     # force replacement if they differ (e.g. legacy RSA 2048 vs the
+     # module default of 3072).
+     key_type = "RSA"
+     key_size = 2048
+   }
+   ```
+
+2. Move the state entry from the old module address (or re-import):
+
+   ```hcl
+   moved {
+     from = module.old_keyvault.azurerm_key_vault_key.cmk[0]
+     to   = module.cmk_01.azurerm_key_vault_key.this
+   }
+   ```
+
+   If the old module lives in a different state, use `terraform state rm` there
+   and an `import` block here instead (import the **versionless** key ID,
+   `https://<vault>.vault.azure.net/keys/<name>`).
+
+3. Run `terraform plan` and confirm **no destroy/replace** — only in-place
+   updates (tags, rotation policy) are acceptable. If the legacy key has no
+   rotation policy and you don't want one added, set `rotation = { enabled = false }`.
+
+New keys should not set `name_override`; they get the standard convention.
 
 ## Notes
 

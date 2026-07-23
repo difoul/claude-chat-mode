@@ -5,7 +5,7 @@ data "azurerm_client_config" "current" {}
 # ------------------------------------------------------------------------------
 
 resource "random_integer" "index" {
-  count = var.object_index == "000" ? 1 : 0
+  count = var.name_override == null && var.object_index == "000" ? 1 : 0
   min   = 1
   max   = 999
 }
@@ -14,9 +14,11 @@ locals {
   type        = "key"           # baked per module
   module_name = "keyvault-key"  # baked per module
 
-  object_index = var.object_index == "000" ? format("%03d", random_integer.index[0].result) : var.object_index
+  object_index = var.object_index == "000" ? format("%03d", try(random_integer.index[0].result, 0)) : var.object_index
 
-  name = "${local.type}-${var.application_code}-${var.environment}-${local.object_index}"
+  # name_override is a migration-only escape hatch: keys imported from the
+  # legacy module keep their original name (a key cannot be renamed in place).
+  name = coalesce(var.name_override, "${local.type}-${var.application_code}-${var.environment}-${local.object_index}")
 
   governance_tags = {
     company = var.company

@@ -26,6 +26,23 @@ variable "environment" {
   }
 }
 
+variable "name_override" {
+  description = <<-EOT
+    Escape hatch for migrated keys only. A Key Vault key cannot be renamed, so a
+    key imported from the legacy module must keep its original name (e.g.
+    `cmk-<app>-<env>-<index>-01`) or Terraform forces a destroy/recreate — which
+    breaks everything encrypted with it. When set, this exact name is used and
+    the composed naming convention is skipped. Leave null for new keys.
+  EOT
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.name_override == null || can(regex("^[a-zA-Z0-9-]{1,127}$", var.name_override))
+    error_message = "name_override must be 1-127 characters of letters, digits and dashes."
+  }
+}
+
 variable "object_index" {
   description = "3-digit object index. 000 means the module generates a random index."
   type        = string
