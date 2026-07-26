@@ -171,6 +171,18 @@ locals {
 
 Every resource uses `local.name`. Modules with no special rules keep the default pass-through; modules with limits implement the formatter. This keeps one naming standard while honouring each service's constraints.
 
+### Migration escape hatch (`name_override`)
+
+Some resources cannot be renamed in place — a Key Vault key is one: changing its name forces a destroy and recreate, and recreating a CMK breaks everything encrypted with it. A module that has to adopt resources created before this standard therefore exposes `name_override`, which pins the exact legacy name and skips the composed name entirely.
+
+This is the one sanctioned exception to "names are composed, never passed in", and it is narrow:
+
+- It exists only in modules that adopt pre-existing resources. Do not add it by default.
+- It defaults to `null`, and new resources never set it — they get the convention.
+- The module README documents the migration procedure (`moved` / `import`, and which other attributes force replacement).
+
+Everything else — tags, validation, tracking — still applies to a migrated resource.
+
 ---
 
 ## The Five Standard Interfaces
@@ -278,6 +290,11 @@ output "private_endpoint_dns" {
 
 Customer-managed key (CMK) encryption. The key is created by the keys module and passed in by ID. The module parses the ID into its parts with string functions — no data source and no extra permissions are needed.
 
+The interface carries the key in **two forms**, because Azure needs both and neither can be derived from the other:
+
+- `key_id` — the **data-plane URI**. This is what the service resource's `customer_managed_key` block takes.
+- `key_resource_id` — the **ARM resource ID** of the same key. This is what a role assignment scopes to. `azurerm_role_assignment.scope` rejects a data-plane URI, and the ARM ID cannot be parsed out of the URI because the URI carries no subscription or resource group. Only modules that self-grant on the key need it; modules that do not can leave it out.
+
 ```hcl
 variable "encryption" {
   description = <<-EOT
@@ -286,10 +303,16 @@ variable "encryption" {
       - Versionless: https://<vault>.vault.azure.net/keys/<name>           -> key auto-rotates
       - Versioned:   https://<vault>.vault.azure.net/keys/<name>/<version> -> key is pinned
     See this module's README for the service's rotation behavior.
+
+    key_resource_id is the ARM resource ID of the same key
+    (/subscriptions/.../providers/Microsoft.KeyVault/vaults/<vault>/keys/<key>),
+    from the keys module's key_resource_id output. Required only when this module
+    self-grants on the key — a role assignment scope cannot use the URI above.
   EOT
   type = object({
-    enabled = optional(bool, false)
-    key_id  = optional(string)
+    enabled         = optional(bool, false)
+    key_id          = optional(string)
+    key_resource_id = optional(string)
   })
   default = { enabled = false }
 
@@ -303,6 +326,15 @@ variable "encryption" {
       can(regex("^https://[^/]+/keys/[^/]+(/[^/]+)?$", var.encryption.key_id))
     )
     error_message = "encryption.key_id must be a Key Vault or Managed HSM key URI (https://<vault>/keys/<name>[/<version>])."
+  }
+
+  # Only in modules that self-grant on the key.
+  validation {
+    condition = (
+      !var.encryption.enabled ||
+      can(regex("/providers/Microsoft.KeyVault/vaults/[^/]+/keys/[^/]+$", try(var.encryption.key_resource_id, "")))
+    )
+    error_message = "encryption.key_resource_id must be the ARM resource ID of the key (use the keys module's key_resource_id output)."
   }
 }
 ```
@@ -498,6 +530,17 @@ This is safe in our setup because the deploying service principal holds *RBAC Ad
 - Each service has a custom role per environment: `[DEV] …`, `[SIM] …`, `[UAT] …`, `[PRD] …`.
 - The module builds the role name from `environment` (for example `upper(var.environment)` → `[PRD] …`) and resolves it.
 - A self-grant is scoped as tightly as possible — for a CMK key, on the **specific key**, not the whole vault.
+- A scope is always an **ARM resource ID**. For a CMK that is `encryption.key_resource_id` (the keys module's `key_resource_id` output), never the data-plane URI in `encryption.key_id` — `azurerm_role_assignment` rejects it. Use the **versionless** key ID: RBAC applies to the key, not to one version, so a rotation must not invalidate the grant.
+
+```hcl
+resource "azurerm_role_assignment" "cmk" {
+  count = var.encryption.enabled ? 1 : 0
+
+  scope              = var.encryption.key_resource_id
+  role_definition_id = data.azurerm_role_definition.kv_operator.id
+  principal_id       = azurerm_user_assigned_identity.this[0].principal_id
+}
+```
 
 ---
 
@@ -576,8 +619,9 @@ The service assessment defines any additional forbidden configurations for a ser
 
 ## Code Quality
 
-- All resources include the merged `local.all_tags`.
-- Avoid `count` for conditional resources — use `for_each` with a map instead.
+- All resources include the merged `local.all_tags` — except the few Azure resources that do not support tags at all (for example `azurerm_management_lock` and `azurerm_role_assignment`). Not a deviation; the provider has no `tags` argument there.
+- Avoid `count` for conditional resources — use `for_each` with a map instead, so adding a second instance later does not renumber the first.
+  - `count = <condition> ? 1 : 0` is fine for a **singleton** that is either present or absent and can never become a set (`random_integer.index`, a module's own managed identity, its self-grant). There is no index to churn. Reach for `for_each` as soon as the resource could have more than one instance.
 - Do not use `depends_on` unless there is no other way to express the dependency.
 
 ---
@@ -637,11 +681,13 @@ The deploying SP does need the data-plane role to create keys — but that grant
 The module creates its own identity, self-grants access to the key, then creates the server — in one apply, in the right order.
 
 ```
-0. KEYS MODULE  (earlier)  -> outputs key_id of the CMK key in the app's vault
+0. KEYS MODULE  (earlier)  -> outputs, for the CMK key in the app's vault:
+       key_id          = data-plane URI      (what the server consumes)
+       key_resource_id = ARM resource ID     (what the role assignment scopes to)
 
 1. POSTGRESQL MODULE
    a. azurerm_user_assigned_identity        <- module creates its OWN MI
-   b. SELF-GRANT: MI -> [ENV] Key Vault Operator, scope = the key (key_id)
+   b. SELF-GRANT: MI -> [ENV] Key Vault Operator, scope = key_resource_id
    c. azurerm_postgresql_flexible_server
         customer_managed_key {
           key_vault_key_id                  = key_id

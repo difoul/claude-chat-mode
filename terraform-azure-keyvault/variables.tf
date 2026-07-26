@@ -121,6 +121,11 @@ variable "networking" {
   }
 
   validation {
+    condition     = var.networking.integration_subnet_id == null
+    error_message = "networking.integration_subnet_id does not apply to Key Vault (PE-only service). Leave it null."
+  }
+
+  validation {
     condition = alltrue([
       for pe in values(var.networking.private_endpoints) :
       pe.private_ip_address == null || can(cidrhost("${pe.private_ip_address}/32", 0))

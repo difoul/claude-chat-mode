@@ -74,7 +74,8 @@ module "postgres" {
   # ...
   encryption = {
     enabled = true
-    key_id  = module.cmk.key_id
+    key_id  = module.cmk.key_id          # data-plane URI, used by the service
+    key_resource_id = module.cmk.key_resource_id # ARM ID, used by the self-grant
   }
 }
 ```
@@ -106,7 +107,8 @@ module "postgres" {
 | `key_id` | Versionless key ID (auto-rotate) — feed to `encryption.key_id` |
 | `name` | Composed key name |
 | `version` | Current key version |
-| `resource_id` | Azure resource ID (RBAC scoping) |
+| `resource_id` | Versioned Azure resource ID (one key version) |
+| `key_resource_id` | Versionless Azure resource ID — feed to `encryption.key_resource_id` for RBAC scoping |
 
 ## Migrating keys from the legacy module
 

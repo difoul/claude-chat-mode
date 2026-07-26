@@ -136,8 +136,8 @@ variable "key_opts" {
     Allowed key operations. Defaults to the operations a service needs to use the
     key as a customer-managed key (CMK): wrapKey and unwrapKey.
   EOT
-  type    = list(string)
-  default = ["unwrapKey", "wrapKey"]
+  type        = list(string)
+  default     = ["unwrapKey", "wrapKey"]
 
   validation {
     condition = alltrue([

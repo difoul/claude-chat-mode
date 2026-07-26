@@ -11,10 +11,17 @@ resource "random_integer" "index" {
 }
 
 locals {
-  type        = "key"           # baked per module
-  module_name = "keyvault-key"  # baked per module
+  type        = "key"          # baked per module
+  module_name = "keyvault-key" # baked per module
 
-  object_index = var.object_index == "000" ? format("%03d", try(random_integer.index[0].result, 0)) : var.object_index
+  # No random index is generated when name_override pins the name, so guard on
+  # the same condition as the resource rather than swallowing the missing
+  # instance with try() — a refactor could otherwise silently compose "000".
+  object_index = (
+    var.name_override == null && var.object_index == "000"
+    ? format("%03d", random_integer.index[0].result)
+    : var.object_index
+  )
 
   # name_override is a migration-only escape hatch: keys imported from the
   # legacy module keep their original name (a key cannot be renamed in place).

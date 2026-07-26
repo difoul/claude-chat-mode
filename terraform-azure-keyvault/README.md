@@ -23,7 +23,7 @@ no `backup` interface; and it geo-replicates automatically, so there is no
 
 | Setting | Value | Why |
 |---|---|---|
-| `enable_rbac_authorization` | `true` | Access via RBAC custom roles, granted centrally |
+| `rbac_authorization_enabled` | `true` | Access via RBAC custom roles, granted centrally |
 | `purge_protection_enabled` | `true` | Prevents permanent data loss |
 | `soft_delete_retention_days` | 7–90 (default 90) | Soft delete cannot be disabled |
 | `public_network_access_enabled` | `false` | Private networking only |

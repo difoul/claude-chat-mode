@@ -9,7 +9,7 @@ output "key_id" {
     for the encryption interface: services that accept it auto-rotate to new key
     versions on their own. Feed this into a module's `encryption.key_id`.
   EOT
-  value = azurerm_key_vault_key.this.versionless_id
+  value       = azurerm_key_vault_key.this.versionless_id
 }
 
 output "name" {
@@ -23,6 +23,17 @@ output "version" {
 }
 
 output "resource_id" {
-  description = "Azure resource ID of the key (for RBAC scoping and Resource Graph)."
+  description = "Versioned Azure resource ID of the key (points at one key version)."
   value       = azurerm_key_vault_key.this.resource_id
+}
+
+output "key_resource_id" {
+  description = <<-EOT
+    Versionless Azure resource ID of the key
+    (/subscriptions/.../providers/Microsoft.KeyVault/vaults/<vault>/keys/<key>).
+    This is the ARM ID a role assignment scopes to — azurerm_role_assignment.scope
+    cannot take the data-plane URI in key_id. Feed this into a module's
+    encryption.key_resource_id so its self-grant is scoped to this key alone.
+  EOT
+  value       = azurerm_key_vault_key.this.resource_versionless_id
 }
