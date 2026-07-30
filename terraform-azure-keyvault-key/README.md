@@ -28,10 +28,66 @@ By default the key has an automatic rotation policy (rotate 30 days before a
 they pick up new versions automatically. To pin a specific version instead, use
 the `id` output and disable rotation.
 
+> **Rotation depends on the expiry.** The policy rotates a given time *before
+> expiry*, and [Azure only fires that trigger if the key itself carries an
+> expiration date](https://learn.microsoft.com/azure/key-vault/keys/how-to-configure-key-rotation#key-rotation-policy).
+> A key with no expiry never rotates, however the policy is configured. See
+> [Expiry](#expiry).
+
 > **Note:** the rotation-policy notification (`notify_before_expiry`) is set to the
 > same lead time as `rotation.time_before_expiry`. The key rotates and the expiry
 > event notification fires at the same point before expiry. If you need the alert
 > to fire earlier than the rotation, split it into its own knob in `variables.tf`.
+
+## Expiry
+
+Every key this module creates carries an **expiration date**. This is not
+optional: the company assigns the Azure built-in policy *Key Vault keys should
+have an expiration date* (`152b15f7-8e1f-4c1f-ab71-8c010ba5dbc0`) with effect
+**Deny**, so a key created or updated without an expiry is rejected with a 403.
+
+A rotation policy alone does **not** satisfy the policy. Terraform creates the
+key first and sets the rotation policy afterwards, so the create call itself
+carries no expiry and is denied before the rotation policy is ever applied. The
+module therefore sets `expiration_date` explicitly.
+
+It does so with `timeadd(plantimestamp(), ...)` — a window measured from the
+moment of creation, not a fixed date. Paired with the `ignore_changes` below,
+only the **create** call ever reads that value, so a key is born with a full
+window ahead of it on every path that creates one: first apply, forced
+replacement, `terraform apply -replace`, or a key deleted out of band and
+rebuilt. A date frozen at first creation would go stale and eventually recreate
+the key with an expiry already in the past — a 403 at the worst possible moment.
+
+> A moving value in a resource argument normally causes a permanent diff. It
+> does not here, and the `ignore_changes` that prevents it is required anyway
+> for the rotation reason below. The two go together: don't change one without
+> the other.
+
+How long the first version lives:
+
+| `rotation.enabled` | `expiration_days` | First version expires after |
+|---|---|---|
+| `true` (default) | unset | `rotation.expire_after`, e.g. 90 days |
+| `true` | set | `expiration_days` |
+| `false` | unset | 365 days |
+| `false` | set | `expiration_days` |
+
+Because `expire_after` is what the expiry is derived from, it must be written in
+**whole days** (`P90D`) and be at least `P28D` — Azure's minimum rotation window.
+Months and years forms (`P3M`, `P1Y`) are rejected by validation.
+
+> **`expiration_days` is create-time only.** After the first rotation the
+> rotation policy owns the expiry — it stamps `expire_after` on each new version.
+> The module ignores `expiration_date` (`lifecycle.ignore_changes`) so Terraform
+> does not keep pushing the original seed date, by then in the past, back onto
+> the current version. The practical consequence: raising `expiration_days` on an
+> existing key changes nothing. To change how long versions live, change
+> `rotation.expire_after` — that applies from the next rotation onward.
+
+> **If the policy also enforces a minimum lifetime** (*Keys should have more than
+> the specified number of days before expiration*), keep `expiration_days` above
+> that threshold, otherwise the create is denied for being too close to expiry.
 
 > **Note:** for production, prefer a `premium` vault with `key_type = "RSA-HSM"` so
 > the key is HSM-backed (FIPS 140-validated), per the Microsoft security baseline
@@ -97,6 +153,7 @@ module "postgres" {
 | `key_size` | `number` (`2048`/`3072`/`4096`) | `3072` | no |
 | `curve` | `string` (`P-256`/`P-256K`/`P-384`/`P-521`) | `"P-256"` | no |
 | `key_opts` | `list(string)` | `["unwrapKey","wrapKey"]` | no |
+| `expiration_days` | `number` (28–3650) | rotation window, else 365 | no |
 | `rotation` | `object` | rotate P30D before P90D expiry | no |
 
 ## Outputs
@@ -107,6 +164,7 @@ module "postgres" {
 | `key_id` | Versionless key ID (auto-rotate) — feed to `encryption.key_id` |
 | `name` | Composed key name |
 | `version` | Current key version |
+| `expiration_date` | Expiry of the current key version, as Azure reports it |
 | `resource_id` | Versioned Azure resource ID (one key version) |
 | `key_resource_id` | Versionless Azure resource ID — feed to `encryption.key_resource_id` for RBAC scoping |
 
@@ -159,9 +217,21 @@ Migrate each legacy key like this:
    updates (tags, rotation policy) are acceptable. If the legacy key has no
    rotation policy and you don't want one added, set `rotation = { enabled = false }`.
 
-   The module ignores `expiration_date` (`lifecycle.ignore_changes`): expiry is
-   stamped on each version by the rotation policy, and unsetting it would
-   otherwise force a replacement of any key that already carries an expiry.
+   The module ignores `expiration_date` (`lifecycle.ignore_changes`), so a
+   migrated key keeps the expiry it already has and the plan shows no change on
+   it. See [Expiry](#expiry).
+
+4. **Check the legacy key actually has an expiry.** Because the module ignores
+   `expiration_date`, importing a key does not add one. A legacy key with no
+   expiry stays non-compliant, and the next update to it — even a tag change —
+   is denied by the policy. Set one on the key before or after the import:
+
+   ```shell
+   az keyvault key set-attributes --vault-name <vault> --name cmk-myapp-prd-001-01 \
+     --expires "$(date -u -d '+90 days' +%Y-%m-%dT%H:%M:%SZ)"
+   ```
+
+   Then run `terraform plan` again and confirm it is still clean.
 
 New keys should not set `name_override`; they get the standard convention.
 

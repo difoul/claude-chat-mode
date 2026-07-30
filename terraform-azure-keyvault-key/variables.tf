@@ -149,6 +149,33 @@ variable "key_opts" {
 }
 
 # ------------------------------------------------------------------------------
+# Expiry
+# ------------------------------------------------------------------------------
+
+variable "expiration_days" {
+  description = <<-EOT
+    Days from creation until the FIRST key version expires. The module always
+    sets an expiration date: company policy denies the creation of a key without
+    one, and the rotation policy alone does not satisfy it (the key is created
+    before the policy is applied).
+
+    Defaults to the rotation window (`rotation.expire_after`), so version 1 lives
+    exactly as long as every rotated version after it. With rotation disabled
+    there is no window to copy, so the default is 365 days.
+
+    Create-time only. Later versions take their expiry from the rotation policy,
+    so changing this on an existing key does nothing — see "Expiry" in the README.
+  EOT
+  type        = number
+  default     = null
+
+  validation {
+    condition     = var.expiration_days == null || try(var.expiration_days >= 28 && var.expiration_days <= 3650, false)
+    error_message = "expiration_days must be a whole number between 28 and 3650."
+  }
+}
+
+# ------------------------------------------------------------------------------
 # Rotation
 #
 # Prefer auto-rotation: consumers reference the versionless key_id output and the
@@ -170,8 +197,8 @@ variable "rotation" {
   default = {}
 
   validation {
-    condition     = !var.rotation.enabled || can(regex("^P", var.rotation.expire_after))
-    error_message = "rotation.expire_after must be an ISO 8601 duration (e.g. P90D) when rotation is enabled."
+    condition     = !var.rotation.enabled || try(tonumber(regex("^P([0-9]+)D$", var.rotation.expire_after)[0]) >= 28, false)
+    error_message = "rotation.expire_after must be an ISO 8601 duration in whole days of at least P28D (e.g. P90D). Azure's minimum rotation window is 28 days, and the module derives the initial key expiry from this value, so the months/years forms are not accepted."
   }
   validation {
     condition     = !var.rotation.enabled || can(regex("^P", var.rotation.time_before_expiry))

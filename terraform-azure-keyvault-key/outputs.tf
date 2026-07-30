@@ -22,6 +22,15 @@ output "version" {
   value       = azurerm_key_vault_key.this.version
 }
 
+output "expiration_date" {
+  description = <<-EOT
+    Expiry of the current key version, as Azure reports it. This is the seed date
+    the module set at creation until the first rotation, after which the rotation
+    policy owns it.
+  EOT
+  value       = azurerm_key_vault_key.this.expiration_date
+}
+
 output "resource_id" {
   description = "Versioned Azure resource ID of the key (points at one key version)."
   value       = azurerm_key_vault_key.this.resource_id

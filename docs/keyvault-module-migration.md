@@ -130,8 +130,23 @@ Yes, if they were all created by the old module block. Terraform manages them
 together, so leaving one behind means Terraform plans to delete it.
 
 **My key has an expiry date I never set. Is that a problem?**
-No. The new module ignores `expiration_date` on purpose, because the rotation
-policy stamps it on each version.
+No. The new module ignores `expiration_date` on migrated keys on purpose,
+because the rotation policy stamps it on each version. Your key keeps the date
+it has and the plan shows no change on it.
+
+**My key has no expiry date at all. Is that a problem?**
+Yes. Company policy denies any key created or updated without an expiry, so the
+next change to that key — even a tag — is rejected. Importing it does not fix
+this, because the module ignores `expiration_date` on keys it did not create.
+Set a date on the key yourself, then re-run the plan:
+
+```shell
+az keyvault key set-attributes --vault-name <vault> --name <key-name> \
+  --expires "$(date -u -d '+90 days' +%Y-%m-%dT%H:%M:%SZ)"
+```
+
+New keys created by the module always get an expiry, so this only affects
+migrated ones.
 
 **Can I take the chance to change the key type or size?**
 No — not during the migration. Those changes replace the key. If you need a
