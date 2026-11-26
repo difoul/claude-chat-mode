@@ -48,6 +48,13 @@ locals {
   # 365 days when there is no rotation policy to copy.
   rotation_days   = var.rotation.enabled ? tonumber(regex("^P([0-9]+)D$", var.rotation.expire_after)[0]) : null
   expiration_days = coalesce(var.expiration_days, local.rotation_days, 365)
+
+  # Default: every operation the key type supports. EC keys only sign and verify.
+  key_opts = var.key_opts != null ? var.key_opts : (
+    startswith(var.key_type, "EC")
+    ? ["sign", "verify"]
+    : ["decrypt", "encrypt", "sign", "unwrapKey", "verify", "wrapKey"]
+  )
 }
 
 # ------------------------------------------------------------------------------
@@ -64,7 +71,7 @@ resource "azurerm_key_vault_key" "this" {
   key_type     = var.key_type
   key_size     = startswith(var.key_type, "RSA") ? var.key_size : null
   curve        = startswith(var.key_type, "EC") ? var.curve : null
-  key_opts     = var.key_opts
+  key_opts     = local.key_opts
 
   # Company policy denies any key created or updated without an expiration date
   # (Azure built-in "Key Vault keys should have an expiration date",

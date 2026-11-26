@@ -10,6 +10,21 @@ writes `VERSION` and turns `[Unreleased]` into the released section — see
 
 ## [Unreleased]
 
+### Added
+
+- `tests/key_opts.tftest.hcl`: the `key_opts` defaults per key type and the
+  operation validation, on a mocked provider.
+
+### Changed
+
+- `key_opts` now defaults to every operation the key type supports, instead of
+  `["unwrapKey", "wrapKey"]`: all six (`decrypt`, `encrypt`, `sign`, `unwrapKey`,
+  `verify`, `wrapKey`) for RSA keys, `sign` and `verify` for EC keys.
+  **Existing keys that rely on the default get the extra operations on the next
+  apply**, as an in-place update of the key — check that the plan says
+  *update in-place*, not *replace*. To keep a key limited to CMK use, set
+  `key_opts = ["unwrapKey", "wrapKey"]` explicitly.
+
 ## [0.1.1] - 2026-11-26
 
 Documentation only. No change to resources or inputs.

@@ -133,15 +133,18 @@ variable "curve" {
 
 variable "key_opts" {
   description = <<-EOT
-    Allowed key operations. Defaults to the operations a service needs to use the
-    key as a customer-managed key (CMK): wrapKey and unwrapKey.
+    Allowed key operations. Leave null for every operation the key type supports:
+      - RSA / RSA-HSM: decrypt, encrypt, sign, unwrapKey, verify, wrapKey
+      - EC / EC-HSM:   sign, verify (EC keys cannot encrypt or wrap)
+    Set an explicit list to restrict the key — for example ["unwrapKey", "wrapKey"]
+    for a key used only as a customer-managed key (CMK).
   EOT
   type        = list(string)
-  default     = ["unwrapKey", "wrapKey"]
+  default     = null
 
   validation {
     condition = alltrue([
-      for o in var.key_opts :
+      for o in(var.key_opts == null ? [] : var.key_opts) :
       contains(["decrypt", "encrypt", "sign", "unwrapKey", "verify", "wrapKey"], o)
     ])
     error_message = "key_opts must be a subset of: decrypt, encrypt, sign, unwrapKey, verify, wrapKey."

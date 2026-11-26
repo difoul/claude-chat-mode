@@ -168,7 +168,7 @@ module "postgres" {
 | `key_type` | `string` (`RSA`/`RSA-HSM`/`EC`/`EC-HSM`) | `"RSA"` | no |
 | `key_size` | `number` (`2048`/`3072`/`4096`) | `3072` | no |
 | `curve` | `string` (`P-256`/`P-256K`/`P-384`/`P-521`) | `"P-256"` | no |
-| `key_opts` | `list(string)` | `["unwrapKey","wrapKey"]` | no |
+| `key_opts` | `list(string)` | `null` = every operation the key type supports (RSA: all six; EC: `sign`, `verify`) | no |
 | `expiration_days` | `number` (28–3650) | rotation window, else 365 | no |
 | `rotation` | `object` | rotate P30D before P90D expiry | no |
 
