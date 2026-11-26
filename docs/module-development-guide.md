@@ -53,6 +53,7 @@ terraform-azure-<service>/
 ├── outputs.tf                 # All output declarations
 ├── versions.tf                # Terraform and provider version constraints
 ├── VERSION                    # Module version, written by the release pipeline
+├── CHANGELOG.md               # Keep a Changelog 1.1.0 — authors add to [Unreleased]
 ├── .terraform.lock.hcl        # Provider version and checksum pins
 └── README.md                  # User guide (kept up to date at each tier)
 ```
@@ -626,14 +627,44 @@ The service assessment defines any additional forbidden configurations for a ser
 
 ---
 
-## Versioning
+## Versioning and Changelog
 
 - Use semantic versioning: `MAJOR.MINOR.PATCH`.
-- The release pipeline writes the version into the `VERSION` file **before** tagging, so the module can read its own version at runtime.
+- The release pipeline writes the version into the `VERSION` file **before** tagging, so the module can read its own version at runtime. **Authors never edit `VERSION`.**
 - Tag every release in source control.
-- Breaking changes (including interface or variable renames) increment MAJOR.
+- Breaking changes (including interface or variable renames) increment MAJOR. Before `1.0.0`, a breaking change increments MINOR.
 - Pin provider versions with `~>` to allow patch updates only.
 - Commit `.terraform.lock.hcl` for reproducible builds.
+
+### Changelog
+
+Every module has a `CHANGELOG.md` in the [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/) format. It is the module's release notes: what a caller reads before moving to a new version.
+
+- **Every change adds an entry under `## [Unreleased]`**, in the same pull request as the change. A pull request that changes the module without touching the changelog fails CI.
+- Group entries under these headings, and only these: `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`, `Security`.
+- Write for the caller, not the reviewer: what changed for them, and what they must do. "New optional `monitoring` input" — not "refactored locals".
+- **Mark breaking changes.** Start the entry with `**Breaking:**` and link to the upgrade guide in the README. The release pipeline reads this marker to pick a MAJOR bump (MINOR before `1.0.0`).
+- Note in-place updates callers will see on plan, such as the `module_version` tag change on every release.
+- A tier promotion (for example Bronze → Gold) is a release like any other. Its changelog entry names the new tier and links to the upgrade guide the tier standard requires.
+
+At release, the pipeline:
+
+1. Picks the next version from `[Unreleased]`: any `**Breaking:**` entry → MAJOR, any `Added` / `Changed` / `Deprecated` / `Removed` → MINOR, only `Fixed` / `Security` → PATCH.
+2. Renames `## [Unreleased]` to `## [x.y.z] - YYYY-MM-DD` and adds a new empty `## [Unreleased]` above it.
+3. Updates the link references at the bottom of the file.
+4. Writes `VERSION`, commits, and tags `vx.y.z`.
+
+```markdown
+## [Unreleased]
+
+### Added
+
+- Optional `monitoring` input: diagnostic setting and baseline alerts.
+
+### Changed
+
+- **Breaking:** `sku` renamed to `sku_name`. See *Upgrade guide* in the README.
+```
 
 ---
 
@@ -648,6 +679,7 @@ Every module passes these steps before it is published or promoted to the next t
 | Linting | `tflint` | Best-practice and provider rules |
 | Security scanning | `checkov` | Misconfigurations and policy violations |
 | Documentation | `terraform-docs` | README matches current variables and outputs |
+| Changelog | diff check | A change to the module adds an entry under `[Unreleased]` in `CHANGELOG.md` |
 
 All steps must pass. A failed step blocks publish.
 

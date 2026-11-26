@@ -250,6 +250,10 @@ The suite uses `mock_provider "azurerm"`, so it needs no Azure credentials and
 runs in CI. It covers every variable validation, both resource preconditions, and
 a full plan of the default and full-CMK configurations.
 
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md).
+
 ## Notes
 
 - **Out of scope:** Premium accounts and the specialised kinds (`BlockBlobStorage`,

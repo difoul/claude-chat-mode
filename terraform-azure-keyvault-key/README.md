@@ -297,10 +297,7 @@ wrapping.
 
 ## Changelog
 
-- **0.1.1** — documentation only: tier statement and recovery steps. No change to
-  resources or inputs. The `module_version` tag on the key changes to `0.1.1`
-  (in-place update) — a migrated key with no expiration date is denied that
-  update by policy, so set one first as described under *Migrating keys*.
+See [CHANGELOG.md](CHANGELOG.md).
 
 ## Notes
 

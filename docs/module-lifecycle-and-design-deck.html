@@ -323,6 +323,7 @@ It is the top of the stack — reserved for truly mission-critical services.</p>
 ├── outputs.tf           All output declarations
 ├── versions.tf          Terraform and provider version constraints
 ├── VERSION              Module version — written by the release pipeline
+├── CHANGELOG.md         Keep a Changelog — authors add to [Unreleased]
 ├── .terraform.lock.hcl  Provider version and checksum pins
 └── README.md            User guide — kept up to date at each tier
 </code></pre>
@@ -436,6 +437,9 @@ Express dependencies through resource references. Explicit <code>depends_on</cod
 </li>
 <li>
 <p>The release pipeline writes the version into <code>VERSION</code> before tagging — the module reads its own version at runtime</p>
+</li>
+<li>
+<p>Every change adds an entry under <code>[Unreleased]</code> in <code>CHANGELOG.md</code> (<a href="https://keepachangelog.com/en/1.1.0/">Keep a Changelog</a>) — the pipeline turns it into the release notes</p>
 </li>
 <li>
 <p>Pin provider versions with <code>~&gt;</code> (patch updates only)</p>

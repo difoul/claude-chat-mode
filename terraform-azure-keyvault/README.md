@@ -197,7 +197,8 @@ In a non-production vault deployed with this module and `monitoring` set:
 2. Check that the deletion alert fires and the action group is notified (allow up
    to 15 minutes plus log ingestion delay).
 3. Recover the secret with the commands above and read it back.
-4. Record the date and the result in the module's release notes.
+4. Record the date and the result under `[Unreleased]` in [CHANGELOG.md](CHANGELOG.md),
+   so it ships in the release notes of the next version.
 
 ## Upgrade guide — 0.1.0 (Bronze) → 0.2.0 (Gold)
 
@@ -277,6 +278,10 @@ terraform test
 The suite uses a mocked `azurerm` provider, so it needs no Azure credentials and
 runs in CI. It covers every variable validation and a full plan with and without
 monitoring.
+
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md).
 
 ## Notes
 

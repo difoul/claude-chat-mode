@@ -357,6 +357,7 @@ terraform-azure-<service>/
 ├── outputs.tf           All output declarations
 ├── versions.tf          Terraform and provider version constraints
 ├── VERSION              Module version — written by the release pipeline
+├── CHANGELOG.md         Keep a Changelog — authors add to [Unreleased]
 ├── .terraform.lock.hcl  Provider version and checksum pins
 └── README.md            User guide — kept up to date at each tier
 ```
@@ -451,6 +452,7 @@ Express dependencies through resource references. Explicit `depends_on` forces f
 - **MINOR** — new backwards-compatible feature
 - **PATCH** — bug fix, doc update
 - The release pipeline writes the version into `VERSION` before tagging — the module reads its own version at runtime
+- Every change adds an entry under `[Unreleased]` in `CHANGELOG.md` ([Keep a Changelog](https://keepachangelog.com/en/1.1.0/)) — the pipeline turns it into the release notes
 - Pin provider versions with `~>` (patch updates only)
 - Commit `.terraform.lock.hcl` for reproducible builds
 
