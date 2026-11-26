@@ -42,6 +42,21 @@ locals {
 
   # merge order: a caller's tags cannot override a governance or tracking tag.
   all_tags = merge(var.tags, local.governance_tags, local.tracking_tags)
+
+  # Monitoring is optional: null means no diagnostic setting and no alerts.
+  monitoring_enabled = var.monitoring != null
+  alerts_enabled     = local.monitoring_enabled && try(var.monitoring.alerts.enabled, true)
+
+  # AuditEvent is always collected — the deletion alert queries it.
+  log_categories = local.monitoring_enabled ? distinct(concat(["AuditEvent"], var.monitoring.log_categories)) : []
+
+  # AuditEvent operations that remove data from the vault.
+  deletion_operations = [
+    "VaultDelete",
+    "KeyDelete", "KeyPurge",
+    "SecretDelete", "SecretPurge",
+    "CertificateDelete", "CertificatePurge",
+  ]
 }
 
 # ------------------------------------------------------------------------------
@@ -109,6 +124,168 @@ resource "azurerm_private_endpoint" "this" {
   tags = local.all_tags
   # No private_dns_zone_group — DNS is registered externally from the
   # private_endpoint_dns output.
+}
+
+# ------------------------------------------------------------------------------
+# Diagnostic settings (Silver) — only when monitoring is configured
+# ------------------------------------------------------------------------------
+
+resource "azurerm_monitor_diagnostic_setting" "this" {
+  count = local.monitoring_enabled ? 1 : 0
+
+  name                       = "diag-${local.name}"
+  target_resource_id         = azurerm_key_vault.this.id
+  log_analytics_workspace_id = var.monitoring.log_analytics_workspace_id
+
+  dynamic "enabled_log" {
+    for_each = toset(local.log_categories)
+    content {
+      category = enabled_log.value
+    }
+  }
+
+  enabled_metric {
+    category = "AllMetrics"
+  }
+}
+
+# ------------------------------------------------------------------------------
+# Baseline alerts (Silver)
+# ------------------------------------------------------------------------------
+
+resource "azurerm_monitor_metric_alert" "availability" {
+  count = local.alerts_enabled && try(var.monitoring.alerts.availability.enabled, true) ? 1 : 0
+
+  name                = "alrt-${local.name}-availability"
+  resource_group_name = var.target_resource_group_name
+  scopes              = [azurerm_key_vault.this.id]
+  description         = "Key Vault availability dropped below the agreed threshold."
+  severity            = try(var.monitoring.alerts.availability.severity, 1)
+  frequency           = "PT5M"
+  window_size         = "PT15M"
+
+  criteria {
+    metric_namespace = "Microsoft.KeyVault/vaults"
+    metric_name      = "Availability"
+    aggregation      = "Average"
+    operator         = "LessThan"
+    threshold        = try(var.monitoring.alerts.availability.threshold, 99)
+  }
+
+  action {
+    action_group_id = var.monitoring.action_group_id
+  }
+
+  tags = local.all_tags
+}
+
+resource "azurerm_monitor_metric_alert" "latency" {
+  count = local.alerts_enabled && try(var.monitoring.alerts.latency.enabled, true) ? 1 : 0
+
+  name                = "alrt-${local.name}-latency"
+  resource_group_name = var.target_resource_group_name
+  scopes              = [azurerm_key_vault.this.id]
+  description         = "Key Vault API latency exceeded the agreed threshold."
+  severity            = try(var.monitoring.alerts.latency.severity, 2)
+  frequency           = "PT5M"
+  window_size         = "PT15M"
+
+  criteria {
+    metric_namespace = "Microsoft.KeyVault/vaults"
+    metric_name      = "ServiceApiLatency"
+    aggregation      = "Average"
+    operator         = "GreaterThan"
+    threshold        = try(var.monitoring.alerts.latency.threshold, 1000)
+  }
+
+  action {
+    action_group_id = var.monitoring.action_group_id
+  }
+
+  tags = local.all_tags
+}
+
+# Saturation is the share of the vault's request quota in use. Near 100 % the
+# vault throttles (HTTP 429), which breaks every service that unwraps a CMK here.
+resource "azurerm_monitor_metric_alert" "saturation" {
+  count = local.alerts_enabled && try(var.monitoring.alerts.saturation.enabled, true) ? 1 : 0
+
+  name                = "alrt-${local.name}-saturation"
+  resource_group_name = var.target_resource_group_name
+  scopes              = [azurerm_key_vault.this.id]
+  description         = "Key Vault capacity used exceeded the agreed threshold; throttling is close."
+  severity            = try(var.monitoring.alerts.saturation.severity, 2)
+  frequency           = "PT5M"
+  window_size         = "PT15M"
+
+  criteria {
+    metric_namespace = "Microsoft.KeyVault/vaults"
+    metric_name      = "SaturationShoebox"
+    aggregation      = "Average"
+    operator         = "GreaterThan"
+    threshold        = try(var.monitoring.alerts.saturation.threshold, 75)
+  }
+
+  action {
+    action_group_id = var.monitoring.action_group_id
+  }
+
+  tags = local.all_tags
+}
+
+# ------------------------------------------------------------------------------
+# Data-protection alert (Gold)
+#
+# Key Vault has no backup job, so the Gold backup-health alerts do not apply.
+# What Gold protects against here is losing a key, secret or certificate — so the
+# module alerts on every delete or purge. A deleted object stays recoverable for
+# soft_delete_retention_days; this alert is what makes sure someone notices in
+# time.
+# ------------------------------------------------------------------------------
+
+resource "azurerm_monitor_scheduled_query_rules_alert_v2" "deletion" {
+  count = local.alerts_enabled && try(var.monitoring.alerts.deletion.enabled, true) ? 1 : 0
+
+  name                = "alrt-${local.name}-deletion"
+  location            = var.location
+  resource_group_name = var.target_resource_group_name
+  scopes              = [var.monitoring.log_analytics_workspace_id]
+  description         = "A key, secret, certificate or the vault itself was deleted or purged. Recover it within the soft-delete window if this was not intended."
+  severity            = try(var.monitoring.alerts.deletion.severity, 1)
+
+  evaluation_frequency = "PT15M"
+  window_duration      = "PT15M"
+
+  criteria {
+    query                   = <<-KQL
+      AzureDiagnostics
+      | where ResourceProvider == "MICROSOFT.KEYVAULT"
+      | where _ResourceId =~ "${azurerm_key_vault.this.id}"
+      | where OperationName in~ (${join(", ", [for o in local.deletion_operations : "\"${o}\""])})
+      | summarize Deletions = count()
+    KQL
+    time_aggregation_method = "Total"
+    metric_measure_column   = "Deletions"
+    threshold               = 0
+    operator                = "GreaterThan"
+
+    failing_periods {
+      minimum_failing_periods_to_trigger_alert = 1
+      number_of_evaluation_periods             = 1
+    }
+  }
+
+  action {
+    action_groups = [var.monitoring.action_group_id]
+  }
+
+  auto_mitigation_enabled = true
+  # AzureDiagnostics does not exist in a new workspace until the first log lands;
+  # without this the first apply fails on a table that cannot exist yet.
+  skip_query_validation = true
+  tags                  = local.all_tags
+
+  depends_on = [azurerm_monitor_diagnostic_setting.this]
 }
 
 # ------------------------------------------------------------------------------

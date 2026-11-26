@@ -22,3 +22,8 @@ output "private_endpoint_dns" {
   description = "FQDN + private IP pairs for external Private DNS registration, across all endpoints."
   value       = flatten([for pe in azurerm_private_endpoint.this : pe.custom_dns_configs])
 }
+
+output "diagnostic_setting_id" {
+  description = "ID of the diagnostic setting, or null when monitoring is not configured."
+  value       = one(azurerm_monitor_diagnostic_setting.this[*].id)
+}

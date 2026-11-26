@@ -8,6 +8,22 @@ The key produced here is what a service consumes through the `encryption`
 (customer-managed key) interface: pass this module's `key_id` output into the
 service module's `encryption.key_id`.
 
+## Tier
+
+**Follows its vault (Gold with `terraform-azure-keyvault` ≥ 0.2.0).** A key is a
+data-plane object inside a vault, so none of the tier interfaces sit on the key
+itself:
+
+| Interface | Where it lives |
+|---|---|
+| `networking` | the vault's private endpoint |
+| `high_availability`, `multi_region` | built into the vault |
+| monitoring | the vault's diagnostic setting and alerts — including the **deletion alert**, which covers this key |
+| `backup` | the vault's soft delete and purge protection, plus the recovery steps in [Recovery](#recovery) |
+
+So this module adds no Gold resources. A key is "Gold" when it lives in a vault
+deployed by `terraform-azure-keyvault` 0.2.0 or later **with `monitoring` set**.
+
 ## Prerequisites
 
 - The **vault already exists** (deploy `terraform-azure-keyvault` first) and its
@@ -97,12 +113,12 @@ Months and years forms (`P3M`, `P1Y`) are rejected by validation.
 
 ```hcl
 module "keyvault" {
-  source = "git::https://<host>/terraform-azure-keyvault.git?ref=v0.1.0"
+  source = "git::https://<host>/terraform-azure-keyvault.git?ref=v0.2.0"
   # ... see that module's README ...
 }
 
 module "cmk" {
-  source = "git::https://<host>/terraform-azure-keyvault-key.git?ref=v0.1.0"
+  source = "git::https://<host>/terraform-azure-keyvault-key.git?ref=v0.1.1"
 
   application_code = "myapp"
   environment      = "prd"
@@ -182,7 +198,7 @@ Migrate each legacy key like this:
 
    ```hcl
    module "cmk_01" {
-     source = "git::https://<host>/terraform-azure-keyvault-key.git?ref=v0.2.0"
+     source = "git::https://<host>/terraform-azure-keyvault-key.git?ref=v0.1.1"
 
      name_override = "cmk-myapp-prd-001-01" # exact legacy name
 
@@ -234,6 +250,57 @@ Migrate each legacy key like this:
    Then run `terraform plan` again and confirm it is still clean.
 
 New keys should not set `name_override`; they get the standard convention.
+
+## Recovery
+
+Losing a CMK makes everything encrypted with it unreadable, so know these steps
+before you need them. The full runbook, including how to test it, is in the
+`terraform-azure-keyvault` README under *Data protection and recovery*.
+
+**The key was deleted.** The vault enforces soft delete and purge protection, so
+the key — with all its versions — is recoverable for the vault's
+`soft_delete_retention_days` (default 90):
+
+```bash
+az keyvault key list-deleted --vault-name <vault>
+az keyvault key recover      --vault-name <vault> --name <key>
+```
+
+Then run `terraform plan`. It should show no changes: the recovered key has the
+same name, ID and versions. Do **not** apply before recovering — Terraform would
+try to create a new key with the same name, which fails while the deleted one is
+still held by soft delete, and would not bring back the original key material
+anyway.
+
+**The key was disabled.** Services using it lose access as soon as their cached
+key expires. Re-enable it:
+
+```bash
+az keyvault key set-attributes --vault-name <vault> --name <key> --enabled true
+```
+
+**Before a risky change** (moving the key, changing `key_type`, anything that
+plans a replace): take an offline backup first. A replace destroys the old key
+material, and a new key cannot decrypt data wrapped by the old one.
+
+```bash
+az keyvault key backup  --vault-name <vault> --name <key> --file <key>.blob
+az keyvault key restore --vault-name <vault> --file <key>.blob
+```
+
+A backup restores only into a vault in the same subscription and geography, and
+it is a snapshot — versions created by rotation after the backup are not in it.
+
+**Rotation does not lose data.** Old versions stay in the vault and can still
+unwrap data encrypted with them; only the current version is used for new
+wrapping.
+
+## Changelog
+
+- **0.1.1** — documentation only: tier statement and recovery steps. No change to
+  resources or inputs. The `module_version` tag on the key changes to `0.1.1`
+  (in-place update) — a migrated key with no expiration date is denied that
+  update by policy, so set one first as described under *Migrating keys*.
 
 ## Notes
 

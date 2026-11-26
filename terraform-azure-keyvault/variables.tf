@@ -155,3 +155,95 @@ variable "lock" {
     error_message = "lock.level must be one of: CanNotDelete, ReadOnly."
   }
 }
+
+# ------------------------------------------------------------------------------
+# Monitoring (Silver+) — optional
+#
+# Key Vault has no backup job to watch (see "Data protection and recovery" in the
+# README), so its Gold monitoring replaces the backup-health alerts with a
+# deletion alert: losing a key, secret or certificate is the data-loss event for
+# this service.
+# ------------------------------------------------------------------------------
+
+variable "monitoring" {
+  description = <<-EOT
+    Diagnostics and alerting. Optional: leave null and the module creates no
+    diagnostic setting and no alerts.
+      - log_analytics_workspace_id: workspace that receives logs and metrics
+      - log_categories: extra resource log categories. AuditEvent is always
+          collected, because the deletion alert queries it. The only other
+          category is AzurePolicyEvaluationDetails.
+      - action_group_id: shared action group every alert notifies
+      - alerts: per-alert enablement, thresholds and severities
+  EOT
+  type = object({
+    log_analytics_workspace_id = string
+    log_categories             = optional(list(string), [])
+    action_group_id            = optional(string)
+    alerts = optional(object({
+      enabled = optional(bool, true)
+      availability = optional(object({
+        enabled   = optional(bool, true)
+        threshold = optional(number, 99)
+        severity  = optional(number, 1)
+      }), {})
+      latency = optional(object({
+        enabled   = optional(bool, true)
+        threshold = optional(number, 1000)
+        severity  = optional(number, 2)
+      }), {})
+      saturation = optional(object({
+        enabled   = optional(bool, true)
+        threshold = optional(number, 75)
+        severity  = optional(number, 2)
+      }), {})
+      deletion = optional(object({
+        enabled  = optional(bool, true)
+        severity = optional(number, 1)
+      }), {})
+    }), {})
+  })
+  default = null
+
+  # Every term is wrapped in try() because Terraform does not short-circuit ||
+  # on every supported version: with monitoring = null the later terms must
+  # still evaluate without an error.
+  validation {
+    condition = (
+      var.monitoring == null ||
+      !try(var.monitoring.alerts.enabled, true) ||
+      try(var.monitoring.action_group_id, null) != null
+    )
+    error_message = "monitoring.action_group_id is required when alerts are enabled."
+  }
+
+  validation {
+    condition = alltrue([
+      for c in try(var.monitoring.log_categories, []) :
+      contains(["AuditEvent", "AzurePolicyEvaluationDetails"], c)
+    ])
+    error_message = "Supported Key Vault log categories: AuditEvent, AzurePolicyEvaluationDetails."
+  }
+
+  validation {
+    condition = alltrue([
+      for s in [
+        try(var.monitoring.alerts.availability.severity, 1),
+        try(var.monitoring.alerts.latency.severity, 2),
+        try(var.monitoring.alerts.saturation.severity, 2),
+        try(var.monitoring.alerts.deletion.severity, 1),
+      ] : s >= 0 && s <= 4
+    ])
+    error_message = "Alert severities must be between 0 and 4."
+  }
+
+  validation {
+    condition = (
+      try(var.monitoring.alerts.saturation.threshold, 75) > 0 &&
+      try(var.monitoring.alerts.saturation.threshold, 75) <= 100 &&
+      try(var.monitoring.alerts.availability.threshold, 99) > 0 &&
+      try(var.monitoring.alerts.availability.threshold, 99) <= 100
+    )
+    error_message = "monitoring.alerts availability and saturation thresholds are percentages (0-100]."
+  }
+}
